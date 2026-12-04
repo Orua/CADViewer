@@ -1,8 +1,9 @@
-﻿const DEFAULT_MODEL_COLOR = [0.36, 0.65, 0.93];
 import { PRODUCT_STUDIO_SHADER } from './product-studio.js?v=20261015-metal-r3';
-import { repairExtrusionNormals } from './extrusion-normals.js?v=20260910-3';
-import { buildSurfaceBoundaryCoordinates } from './surface-boundaries.js?v=20261010-1';
 import { METAL_OCCLUSION_PROFILE, MetalOcclusionDepth, metalOcclusionShader } from './metal-occlusion.js?v=20261015-1';
+import { readModelGeometry } from './model-loader.js?v=20261204-model-loading';
+export { isMetalCandidate, parseStl } from './model-geometry.js?v=20261204-model-loading';
+
+const TRIANGLES_PER_UPLOAD = 60_000;
 // Creo's ordinary shaded view is a light, neutral engineering viewport.
 // Keep this independent from the 2D drawing canvas' dark-mode preference.
 const CREO_MODEL_BACKGROUND = '#eef0f4';
@@ -13,93 +14,6 @@ function fail(message) {
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
-}
-
-function normalizeVector(x, y, z) {
-  const length = Math.hypot(x, y, z);
-  return length < 1e-12 ? [0, 0, 1] : [x / length, y / length, z / length];
-}
-
-function faceNormal(a, b, c) {
-  const ux = b[0] - a[0];
-  const uy = b[1] - a[1];
-  const uz = b[2] - a[2];
-  const vx = c[0] - a[0];
-  const vy = c[1] - a[1];
-  const vz = c[2] - a[2];
-  return normalizeVector(
-    uy * vz - uz * vy,
-    uz * vx - ux * vz,
-    ux * vy - uy * vx,
-  );
-}
-
-function normalizeColor(value, fallback = DEFAULT_MODEL_COLOR) {
-  if (!Array.isArray(value) && !ArrayBuffer.isView(value)) return fallback;
-  const color = [Number(value[0]), Number(value[1]), Number(value[2])];
-  if (color.some((component) => !Number.isFinite(component))) return fallback;
-  const divisor = Math.max(...color) > 1 ? 255 : 1;
-  return color.map((component) => clamp(component / divisor, 0, 1));
-}
-
-function colorKeyAt(colors, index) {
-  return [0, 1, 2].map((offset) => Math.round(clamp(Number(colors[index + offset]), 0, 1) * 255)).join(',');
-}
-
-function triangleAreaAt(positions, index) {
-  const ux = positions[index + 3] - positions[index];
-  const uy = positions[index + 4] - positions[index + 1];
-  const uz = positions[index + 5] - positions[index + 2];
-  const vx = positions[index + 6] - positions[index];
-  const vy = positions[index + 7] - positions[index + 1];
-  const vz = positions[index + 8] - positions[index + 2];
-  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) * 0.5;
-}
-
-function dominantMaterialMask(positions, colors, useInputColors) {
-  const metalness = new Float32Array(colors.length / 3);
-  if (!useInputColors) {
-    metalness.fill(1);
-    return metalness;
-  }
-
-  // A monochrome model is metal regardless of its colour. No named-colour
-  // exclusions: multicolour models use only the agreed colour families.
-  const firstColor = colorKeyAt(colors, 0);
-  let monochrome = true;
-  for (let index = 3; index < colors.length; index += 3) {
-    if (colorKeyAt(colors, index) !== firstColor) { monochrome = false; break; }
-  }
-  if (monochrome) { metalness.fill(1); return metalness; }
-
-  for (let index = 0; index < colors.length; index += 3) {
-    metalness[index / 3] = isMetalCandidate(colors.subarray(index, index + 3)) ? 1 : 0;
-  }
-  return metalness;
-}
-
-// OCCT returns linear RGB. Classify in display RGB so the tolerance agrees
-// with Creo colour swatches. This is a user convention, not material inference.
-export function isMetalCandidate(linearColor) {
-  const rgb = Array.from(linearColor, value => {
-    const v = clamp(value, 0, 1);
-    return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
-  });
-  const [r, g, b] = rgb;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const delta = max - min;
-  const saturation = max > 0 ? delta / max : 0;
-  let hue = 0;
-  if (delta > 0.00001) {
-    hue = 60 * (max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4);
-    if (hue < 0) hue += 360;
-  }
-  // Broad family ranges, not a red/white/blue exception list.
-  const gold = hue >= 28 && hue <= 65 && saturation >= 0.22 && max >= 0.25;
-  const grey = saturation <= 0.12 && max >= 0.20 && max <= 0.94;
-  const blueGrey = hue >= 185 && hue <= 245 && saturation <= 0.32 && max >= 0.25 && max <= 0.98;
-  const lightBlue = hue >= 185 && hue <= 245 && saturation <= 0.55 && min >= 0.40 && max <= 0.98;
-  return gold || grey || blueGrey || lightBlue;
 }
 
 function hexToRgb(hex) {
@@ -169,296 +83,6 @@ function mat4Perspective(fieldOfView, aspect, near, far) {
     0, 0, (far + near) * range, -1,
     0, 0, 2 * far * near * range, 0,
   ]);
-}
-
-function finalizeGeometry(rawPositions, rawNormals, rawColors, format, surfaceBoundaries = null) {
-  if (!rawPositions.length || rawPositions.length % 9 !== 0) {
-    fail('文件中没有可显示的三角面。');
-  }
-  if (rawNormals.length !== rawPositions.length) {
-    fail('模型法线数据不完整。');
-  }
-
-  const minimum = [Infinity, Infinity, Infinity];
-  const maximum = [-Infinity, -Infinity, -Infinity];
-  for (let index = 0; index < rawPositions.length; index += 3) {
-    for (let axis = 0; axis < 3; axis += 1) {
-      const value = Number(rawPositions[index + axis]);
-      if (!Number.isFinite(value)) fail('模型包含无效坐标。');
-      minimum[axis] = Math.min(minimum[axis], value);
-      maximum[axis] = Math.max(maximum[axis], value);
-    }
-  }
-
-  const center = [
-    (minimum[0] + maximum[0]) / 2,
-    (minimum[1] + maximum[1]) / 2,
-    (minimum[2] + maximum[2]) / 2,
-  ];
-  const dimensions = {
-    x: maximum[0] - minimum[0],
-    y: maximum[1] - minimum[1],
-    z: maximum[2] - minimum[2],
-  };
-  const positions = new Float32Array(rawPositions.length);
-  const normals = new Float32Array(rawNormals);
-  const colors = new Float32Array(rawPositions.length);
-  const useInputColors = rawColors && rawColors.length === rawPositions.length;
-
-  for (let index = 0; index < rawPositions.length; index += 3) {
-    positions[index] = rawPositions[index] - center[0];
-    positions[index + 1] = rawPositions[index + 1] - center[1];
-    positions[index + 2] = rawPositions[index + 2] - center[2];
-    const color = useInputColors
-      ? [rawColors[index], rawColors[index + 1], rawColors[index + 2]]
-      : DEFAULT_MODEL_COLOR;
-    colors[index] = color[0];
-    colors[index + 1] = color[1];
-    colors[index + 2] = color[2];
-  }
-  const metalness = dominantMaterialMask(rawPositions, colors, useInputColors);
-
-  return {
-    positions,
-    normals,
-    colors,
-    metalness,
-    surfaceBoundaries: surfaceBoundaries || new Float32Array(rawPositions.length).fill(1),
-    triangles: positions.length / 9,
-    dimensions,
-    radius: Math.max(Math.hypot(dimensions.x, dimensions.y, dimensions.z) / 2, 0.001),
-    format,
-  };
-}
-
-function parseBinaryStl(buffer, faceCount) {
-  const view = new DataView(buffer);
-  const positions = new Float32Array(faceCount * 9);
-  const normals = new Float32Array(faceCount * 9);
-  let sourceOffset = 84;
-  let targetOffset = 0;
-
-  for (let face = 0; face < faceCount; face += 1) {
-    let normal = [
-      view.getFloat32(sourceOffset, true),
-      view.getFloat32(sourceOffset + 4, true),
-      view.getFloat32(sourceOffset + 8, true),
-    ];
-    sourceOffset += 12;
-    const vertices = [];
-    for (let vertex = 0; vertex < 3; vertex += 1) {
-      vertices.push([
-        view.getFloat32(sourceOffset, true),
-        view.getFloat32(sourceOffset + 4, true),
-        view.getFloat32(sourceOffset + 8, true),
-      ]);
-      sourceOffset += 12;
-    }
-    sourceOffset += 2;
-    normal = Math.hypot(...normal) < 1e-12
-      ? faceNormal(vertices[0], vertices[1], vertices[2])
-      : normalizeVector(...normal);
-    for (const vertex of vertices) {
-      positions.set(vertex, targetOffset);
-      normals.set(normal, targetOffset);
-      targetOffset += 3;
-    }
-  }
-  return finalizeGeometry(positions, normals, null, 'Binary STL');
-}
-
-function parseAsciiStl(buffer) {
-  const text = new TextDecoder('utf-8').decode(buffer);
-  const positions = [];
-  const normals = [];
-  let vertices = [];
-  let normal;
-
-  for (const line of text.split(/\r?\n/)) {
-    const parts = line.trim().split(/\s+/);
-    if (parts[0] === 'facet' && parts[1] === 'normal') {
-      normal = [Number.parseFloat(parts[2]), Number.parseFloat(parts[3]), Number.parseFloat(parts[4])];
-    } else if (parts[0] === 'vertex' && parts.length >= 4) {
-      vertices.push([Number.parseFloat(parts[1]), Number.parseFloat(parts[2]), Number.parseFloat(parts[3])]);
-      if (vertices.length === 3) {
-        const validNormal = normal && normal.every(Number.isFinite);
-        const triangleNormal = validNormal ? normalizeVector(...normal) : faceNormal(...vertices);
-        for (const vertex of vertices) {
-          positions.push(...vertex);
-          normals.push(...triangleNormal);
-        }
-        vertices = [];
-      }
-    }
-  }
-  return finalizeGeometry(positions, normals, null, 'ASCII STL');
-}
-
-export function parseStl(buffer) {
-  if (!(buffer instanceof ArrayBuffer)) fail('STL 数据必须是 ArrayBuffer。');
-  if (buffer.byteLength < 15) fail('文件过小，不是有效的 STL。');
-
-  let isBinary = false;
-  let faceCount = 0;
-  if (buffer.byteLength >= 84) {
-    const view = new DataView(buffer);
-    faceCount = view.getUint32(80, true);
-    const expectedSize = 84 + faceCount * 50;
-    const header = new TextDecoder('ascii')
-      .decode(buffer.slice(0, Math.min(80, buffer.byteLength)))
-      .trim()
-      .toLowerCase();
-    isBinary = faceCount > 0 && expectedSize <= buffer.byteLength &&
-      (expectedSize === buffer.byteLength || !header.startsWith('solid'));
-  }
-  return isBinary ? parseBinaryStl(buffer, faceCount) : parseAsciiStl(buffer);
-}
-
-function rebuildOcctSmoothNormals(positions, indices, sourceNormals) {
-  if (!sourceNormals || sourceNormals.length !== positions.length || !indices || indices.length < 3) {
-    return sourceNormals;
-  }
-
-  const accumulated = new Float64Array(positions.length);
-  // Only blend triangles that already belong to the same smooth CAD region.
-  // A 34-degree crease guard keeps machined edges and part boundaries crisp.
-  const creaseCosine = Math.cos(34 * Math.PI / 180);
-
-  for (let triangle = 0; triangle + 2 < indices.length; triangle += 3) {
-    const vertexIndices = [Number(indices[triangle]), Number(indices[triangle + 1]), Number(indices[triangle + 2])];
-    const points = vertexIndices.map((vertexIndex) => {
-      const offset = vertexIndex * 3;
-      return [Number(positions[offset]), Number(positions[offset + 1]), Number(positions[offset + 2])];
-    });
-    let triangleNormal = faceNormal(points[0], points[1], points[2]);
-    const sourceDirection = vertexIndices.reduce((sum, vertexIndex) => {
-      const offset = vertexIndex * 3;
-      sum[0] += Number(sourceNormals[offset]);
-      sum[1] += Number(sourceNormals[offset + 1]);
-      sum[2] += Number(sourceNormals[offset + 2]);
-      return sum;
-    }, [0, 0, 0]);
-    if (triangleNormal[0] * sourceDirection[0] + triangleNormal[1] * sourceDirection[1] + triangleNormal[2] * sourceDirection[2] < 0) {
-      triangleNormal = triangleNormal.map((component) => -component);
-    }
-
-    for (let corner = 0; corner < 3; corner += 1) {
-      const vertexIndex = vertexIndices[corner];
-      const offset = vertexIndex * 3;
-      const sourceNormal = normalizeVector(
-        Number(sourceNormals[offset]),
-        Number(sourceNormals[offset + 1]),
-        Number(sourceNormals[offset + 2]),
-      );
-      const agreement = triangleNormal[0] * sourceNormal[0] + triangleNormal[1] * sourceNormal[1] + triangleNormal[2] * sourceNormal[2];
-      if (agreement < creaseCosine) continue;
-
-      const point = points[corner];
-      const previous = points[(corner + 2) % 3];
-      const next = points[(corner + 1) % 3];
-      const toPrevious = normalizeVector(previous[0] - point[0], previous[1] - point[1], previous[2] - point[2]);
-      const toNext = normalizeVector(next[0] - point[0], next[1] - point[1], next[2] - point[2]);
-      const cornerAngle = Math.acos(clamp(
-        toPrevious[0] * toNext[0] + toPrevious[1] * toNext[1] + toPrevious[2] * toNext[2],
-        -1,
-        1,
-      ));
-      accumulated[offset] += triangleNormal[0] * cornerAngle;
-      accumulated[offset + 1] += triangleNormal[1] * cornerAngle;
-      accumulated[offset + 2] += triangleNormal[2] * cornerAngle;
-    }
-  }
-
-  const smoothed = new Float32Array(sourceNormals.length);
-  for (let offset = 0; offset < sourceNormals.length; offset += 3) {
-    const hasContribution = Math.hypot(accumulated[offset], accumulated[offset + 1], accumulated[offset + 2]) > 1e-10;
-    const normal = hasContribution
-      ? normalizeVector(accumulated[offset], accumulated[offset + 1], accumulated[offset + 2])
-      : normalizeVector(sourceNormals[offset], sourceNormals[offset + 1], sourceNormals[offset + 2]);
-    smoothed.set(normal, offset);
-  }
-  return smoothed;
-}
-
-function geometryFromOcctResult(result, format) {
-  if (!result || result.success !== true || !Array.isArray(result.meshes)) {
-    fail(result && result.error ? String(result.error) : 'OpenCascade 无法解析此模型。');
-  }
-
-  let triangleCount = 0;
-  for (const mesh of result.meshes) {
-    const indices = mesh && mesh.index && mesh.index.array;
-    if (indices) triangleCount += Math.floor(indices.length / 3);
-  }
-  if (!triangleCount) fail('文件中没有可显示的实体网格。');
-
-  const positions = new Float32Array(triangleCount * 9);
-  const normals = new Float32Array(triangleCount * 9);
-  const colors = new Float32Array(triangleCount * 9);
-  const surfaceBoundaries = new Float32Array(triangleCount * 9).fill(1);
-  let outputOffset = 0;
-
-  for (const mesh of result.meshes) {
-    const sourcePositions = mesh && mesh.attributes && mesh.attributes.position && mesh.attributes.position.array;
-    const sourceNormals = mesh && mesh.attributes && mesh.attributes.normal && mesh.attributes.normal.array;
-    const indices = mesh && mesh.index && mesh.index.array;
-    if (!sourcePositions || !indices) continue;
-    surfaceBoundaries.set(buildSurfaceBoundaryCoordinates(mesh), outputOffset);
-    // OCCT supplies surface normals. Re-averaging the tessellation introduces
-    // triangulation-dependent ripples in mirror reflections on smooth CAD faces.
-    const displayNormals = sourceNormals && sourceNormals.length === sourcePositions.length
-      ? repairExtrusionNormals(mesh) : rebuildOcctSmoothNormals(sourcePositions, indices, sourceNormals);
-
-    // Missing imported appearance is not an actual cyan finish. Give unassigned
-    // CAD surfaces a neutral metal candidate; explicit face colours still win.
-    const defaultColor = normalizeColor(mesh.color, [0.40, 0.44, 0.50]);
-    const faces = Array.isArray(mesh.brep_faces) ? mesh.brep_faces : [];
-    let faceCursor = 0;
-    for (let triangle = 0; triangle < Math.floor(indices.length / 3); triangle += 1) {
-      while (faceCursor < faces.length && triangle > faces[faceCursor].last) faceCursor += 1;
-      const face = faceCursor < faces.length &&
-        triangle >= faces[faceCursor].first &&
-        triangle <= faces[faceCursor].last
-        ? faces[faceCursor]
-        : null;
-      const color = normalizeColor(face && face.color, defaultColor);
-      const triangleVertices = [];
-      for (let corner = 0; corner < 3; corner += 1) {
-        const vertexIndex = Number(indices[triangle * 3 + corner]);
-        const sourceOffset = vertexIndex * 3;
-        const vertex = [
-          Number(sourcePositions[sourceOffset]),
-          Number(sourcePositions[sourceOffset + 1]),
-          Number(sourcePositions[sourceOffset + 2]),
-        ];
-        triangleVertices.push(vertex);
-        positions.set(vertex, outputOffset + corner * 3);
-        colors.set(color, outputOffset + corner * 3);
-        if (displayNormals && displayNormals.length >= sourceOffset + 3) {
-          normals.set([
-            Number(displayNormals[sourceOffset]),
-            Number(displayNormals[sourceOffset + 1]),
-            Number(displayNormals[sourceOffset + 2]),
-          ], outputOffset + corner * 3);
-        }
-      }
-      if (!displayNormals) {
-        const normal = faceNormal(...triangleVertices);
-        normals.set(normal, outputOffset);
-        normals.set(normal, outputOffset + 3);
-        normals.set(normal, outputOffset + 6);
-      }
-      outputOffset += 9;
-    }
-  }
-
-  return finalizeGeometry(
-    positions.subarray(0, outputOffset),
-    normals.subarray(0, outputOffset),
-    colors.subarray(0, outputOffset),
-    format,
-    surfaceBoundaries.subarray(0, outputOffset),
-  );
 }
 
 function compileShader(gl, type, source) {
@@ -925,9 +549,7 @@ export class ModelViewer3D {
       antiquePitStrength: 0.82,
     };
     this.needsDraw = true;
-    this.importWorker = null;
-    this.importReject = null;
-    this.importTimer = null;
+    this.importController = null;
 
     this.gl = canvas.getContext('webgl', {
       antialias: true,
@@ -938,11 +560,13 @@ export class ModelViewer3D {
 
     this.program = createProgram(this.gl);
     this.occlusionDepth = new MetalOcclusionDepth(this.gl, compileShader);
-    this.positionBuffer = this.gl.createBuffer();
-    this.normalBuffer = this.gl.createBuffer();
-    this.colorBuffer = this.gl.createBuffer();
-    this.metalnessBuffer = this.gl.createBuffer();
-    this.surfaceBoundaryBuffer = this.gl.createBuffer();
+    this.meshBuffers = {
+      positions: this.gl.createBuffer(),
+      normals: this.gl.createBuffer(),
+      colors: this.gl.createBuffer(),
+      metalness: this.gl.createBuffer(),
+      surfaceBoundaries: this.gl.createBuffer(),
+    };
     this.antiqueTexture = createAntiqueTexture(this.gl, () => this.requestDraw());
     this.studioTexture = this.gl.createTexture();
     this.studioReady = 1;
@@ -1065,98 +689,78 @@ export class ModelViewer3D {
   }
 
   clear() {
-    this.geometry = null;
     this.cancelImport();
+    this.clearGeometry();
+  }
+
+  clearGeometry() {
+    if (!this.geometry) return;
+    this.geometry = null;
+    const gl = this.gl;
+    for (const buffer of Object.values(this.meshBuffers)) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, 0, gl.STATIC_DRAW);
+    }
     this.requestDraw();
   }
 
-  setGeometry(geometry) {
+  async uploadGeometry(geometry, signal, onProgress) {
     const gl = this.gl;
-    this.geometry = geometry;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, geometry.positions, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, geometry.normals, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.colorBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, geometry.colors, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.metalnessBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, geometry.metalness, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.surfaceBoundaryBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, geometry.surfaceBoundaries || new Float32Array(geometry.positions.length).fill(1), gl.STATIC_DRAW);
+    const { triangles, radius } = geometry;
+    const batched = triangles > TRIANGLES_PER_UPLOAD;
+    const attributes = Object.entries(this.meshBuffers).map(([name, buffer]) => ({
+      buffer, values: geometry[name], valuesPerTriangle: geometry[name].length / triangles,
+    }));
+    this.geometry = { radius, triangles, drawnVertices: 0 };
     this.yaw = -Math.PI / 4;
     this.pitch = Math.PI / 7;
     this.fit();
-    return {
-      format: geometry.format,
-      triangles: geometry.triangles,
-      dimensions: geometry.dimensions,
-    };
+
+    for (const { buffer, values } of attributes) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, batched ? values.byteLength : values, gl.STATIC_DRAW);
+    }
+    for (let first = 0; first < triangles; first += TRIANGLES_PER_UPLOAD) {
+      signal.throwIfAborted();
+      const end = Math.min(first + TRIANGLES_PER_UPLOAD, triangles);
+      if (batched) {
+        for (const { buffer, values, valuesPerTriangle } of attributes) {
+          const start = first * valuesPerTriangle;
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          gl.bufferSubData(gl.ARRAY_BUFFER, start * values.BYTES_PER_ELEMENT, values.subarray(start, end * valuesPerTriangle));
+        }
+      }
+      this.geometry.drawnVertices = end * 3;
+      this.requestDraw();
+      if (end < triangles) {
+        onProgress({ phase: 'uploading', completed: end, total: triangles });
+        // Give the browser a rendering opportunity between uploads, even when
+        // the page is in a tab where requestAnimationFrame is suspended.
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+    }
+    if (gl.getError() === gl.OUT_OF_MEMORY) fail('显卡内存不足，无法显示此模型。');
   }
 
-  loadStl(buffer) {
-    return this.setGeometry(parseStl(buffer));
-  }
-
-  loadOcctResult(result, format) {
-    return this.setGeometry(geometryFromOcctResult(result, format));
-  }
-
-  importOcct(buffer, format, workerUrl, parameters = {}) {
+  async importModel(file, format, onProgress) {
     this.cancelImport();
-    const bytes = new Uint8Array(buffer);
-    return new Promise((resolve, reject) => {
-      const worker = new Worker(workerUrl);
-      this.importWorker = worker;
-      this.importReject = reject;
-      this.importTimer = setTimeout(() => {
-        const timeoutReject = this.importReject;
-        this.finishImportWorker();
-        timeoutReject?.(new Error('三维模型解析超时。'));
-      }, parameters.timeoutMs || 120000);
-      worker.onmessage = (event) => {
-        this.finishImportWorker();
-        if (event.data?.type === 'error') {
-          reject(new Error(event.data.message || '三维模型解析失败。'));
-          return;
-        }
-        try {
-          resolve(this.loadOcctResult(event.data?.result ?? event.data, format.toUpperCase()));
-        } catch (error) {
-          reject(error);
-        }
-      };
-      worker.onerror = (event) => {
-        this.finishImportWorker();
-        reject(new Error(event.message || 'OpenCascade Worker 运行失败。'));
-      };
-      worker.postMessage({
-        format,
-        buffer: bytes,
-        params: {
-          linearUnit: 'millimeter',
-          linearDeflectionType: 'bounding_box_ratio',
-          linearDeflection: parameters.linearDeflection || 0.0005,
-          // Refine display tessellation for reflective curved parts without
-          // modifying the source solid. Keep cost bounded for assemblies.
-          angularDeflection: parameters.angularDeflection || 0.08,
-        },
-      }, [bytes.buffer]);
-    });
-  }
-
-  finishImportWorker() {
-    clearTimeout(this.importTimer);
-    this.importTimer = null;
-    this.importWorker?.terminate();
-    this.importWorker = null;
-    this.importReject = null;
+    const controller = new AbortController();
+    this.importController = controller;
+    try {
+      const { geometry, coarsened } = await readModelGeometry(file, format, controller.signal, onProgress);
+      controller.signal.throwIfAborted();
+      await this.uploadGeometry(geometry, controller.signal, onProgress);
+      return { format: geometry.format, triangles: geometry.triangles, dimensions: geometry.dimensions, coarsened };
+    } catch (error) {
+      if (this.importController === controller) this.clearGeometry();
+      throw error;
+    } finally {
+      if (this.importController === controller) this.importController = null;
+    }
   }
 
   cancelImport() {
-    if (!this.importWorker) return;
-    const reject = this.importReject;
-    this.finishImportWorker();
-    if (reject) reject(new DOMException('模型解析已取消。', 'AbortError'));
+    this.importController?.abort(new DOMException('模型解析已取消。', 'AbortError'));
   }
 
   fit() {
@@ -1367,7 +971,7 @@ export class ModelViewer3D {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(background[0], background[1], background[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!this.geometry) return;
+    if (!this.geometry?.drawnVertices) return;
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -1389,10 +993,10 @@ export class ModelViewer3D {
     const occlusionNear = Math.max(this.distance - this.geometry.radius * 1.05, near);
     const occlusionFar = Math.max(this.distance + this.geometry.radius * 1.05, occlusionNear + 0.01);
     const occlusionProjection = mat4Perspective(this.fieldOfView, aspect, occlusionNear, occlusionFar);
-    const occlusionReady = this.occlusionDepth.draw({
+    const occlusionReady = this.geometry.drawnVertices === this.geometry.triangles * 3 && this.occlusionDepth.draw({
       width: this.canvas.width, height: this.canvas.height,
       projection: occlusionProjection, view, model, far: occlusionFar,
-      positionBuffer: this.positionBuffer, vertexCount: this.geometry.positions.length / 3,
+      positionBuffer: this.meshBuffers.positions, vertexCount: this.geometry.drawnVertices,
     });
     gl.useProgram(this.program);
 
@@ -1430,24 +1034,24 @@ export class ModelViewer3D {
     gl.uniform1f(this.locations.occlusionFar, occlusionFar);
     gl.uniform1f(this.locations.occlusionRadius, this.geometry.radius * METAL_OCCLUSION_PROFILE.radiusRatio);
     gl.uniform1f(this.locations.occlusionReady, occlusionReady ? 1 : 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffers.positions);
     gl.enableVertexAttribArray(this.locations.position);
     gl.vertexAttribPointer(this.locations.position, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffers.normals);
     gl.enableVertexAttribArray(this.locations.normal);
     gl.vertexAttribPointer(this.locations.normal, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.colorBuffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffers.colors);
     gl.enableVertexAttribArray(this.locations.color);
     gl.vertexAttribPointer(this.locations.color, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.metalnessBuffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffers.metalness);
     gl.enableVertexAttribArray(this.locations.metalness);
     gl.vertexAttribPointer(this.locations.metalness, 1, gl.FLOAT, false, 0, 0);
     if (this.locations.surfaceBoundary >= 0) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.surfaceBoundaryBuffer);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffers.surfaceBoundaries);
       gl.enableVertexAttribArray(this.locations.surfaceBoundary);
       gl.vertexAttribPointer(this.locations.surfaceBoundary, 3, gl.FLOAT, false, 0, 0);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, this.geometry.positions.length / 3);
+    gl.drawArrays(gl.TRIANGLES, 0, this.geometry.drawnVertices);
   }
 
   destroy() {

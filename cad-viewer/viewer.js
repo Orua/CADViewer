@@ -1,5 +1,5 @@
 ﻿const canvas = document.querySelector('#fastCanvas');
-import { ModelViewer3D } from './model-viewer.js?v=20261015-metal-r3';
+import { ModelViewer3D } from './model-viewer.js?v=20261204-model-loading';
 import {FileSession, sameOriginFileUrl} from './file-session.js?v=20261012-workspace-1';
 import {SHELL_MESSAGES, createWorkspaceShell, readPreferences, savePreferences} from './viewer-shell.js?v=20261015-side-studio-2';
 
@@ -68,7 +68,11 @@ const MESSAGES = {
     completed: '全部完成：{seconds}s（解析 {parseSeconds}s）{remainder}', unsupported: '，仍有 {count} 个无法显示',
     fastPreview: '快速预览：正在移动缓存图…', refining: '正在精绘...', refineComplete: '精绘完成：{seconds}s', reading: '正在解析...读取 {name}…',
     decoding: '正在解析...解码 DWG…', initializingParser: '正在解析...初始化解析器…', loadingOutline: '正在解析...载入轮廓线…',
-    modelParsing: '正在解析...三角化 {format} 模型…', modelCompleted: '全部完成：{seconds}s', modelMetrics: '{count} 三角面 · {x} × {y} × {z} mm',
+    modelParsing: '正在解析 {format} 模型…', modelPreparing: '正在整理显示网格…',
+    modelUploading: '正在显示三维模型（{completed} / {total} 个三角面）…',
+    modelRetry: '正在降低显示网格精度并重试…',
+    modelCompleted: '全部完成：{seconds}s', modelPreviewCompleted: '大模型预览已完成：{seconds}s',
+    modelMetrics: '{count} 三角面 · {x} × {y} × {z} mm',
     unsupportedFormat: '不支持的文件格式：{extension}',
     openFailed: '打开失败：{message}', workerError: 'Worker 错误：{message}', downloading: '正在解析...下载 {name}…', currentDrawing: '当前：{name}', drawingFile: '图纸文件',
     localHistoryUnavailable: '无法重新打开“{name}”：该历史记录来自本机文件，浏览器不会保存原始路径。请从服务器图纸列表重新打开。',
@@ -84,7 +88,11 @@ const MESSAGES = {
     completed: 'Complete: {seconds}s (parse {parseSeconds}s){remainder}', unsupported: ', {count} items could not be displayed',
     fastPreview: 'Fast preview: moving cached drawing…', refining: 'Refining...', refineComplete: 'Refinement complete: {seconds}s', reading: 'Parsing... reading {name}…',
     decoding: 'Parsing... decoding DWG…', initializingParser: 'Parsing... initializing parser…', loadingOutline: 'Parsing... loading outline lines…',
-    modelParsing: 'Parsing... tessellating {format} model…', modelCompleted: 'Complete: {seconds}s', modelMetrics: '{count} triangles · {x} × {y} × {z} mm',
+    modelParsing: 'Parsing {format} model…', modelPreparing: 'Preparing display mesh…',
+    modelUploading: 'Displaying 3D model ({completed} / {total} triangles)…',
+    modelRetry: 'Retrying with a coarser display mesh…',
+    modelCompleted: 'Complete: {seconds}s', modelPreviewCompleted: 'Large model preview ready: {seconds}s',
+    modelMetrics: '{count} triangles · {x} × {y} × {z} mm',
     unsupportedFormat: 'Unsupported file format: {extension}',
     openFailed: 'Open failed: {message}', workerError: 'Worker error: {message}', downloading: 'Parsing... downloading {name}…', currentDrawing: 'Current: {name}', drawingFile: 'Drawing file',
     localHistoryUnavailable: 'Cannot reopen “{name}”: this history entry came from a local file, and the browser does not retain its original path. Reopen it from the server drawing list.',
@@ -1259,11 +1267,10 @@ async function openCadBuffer(name, buffer) {
   worker.postMessage({ type: 'open', buffer }, [buffer]);
 }
 
-async function openModelBuffer(name, buffer, format) {
+async function openModelFile(name, file, format) {
   beginDrawingLoad();
   worker?.terminate();
   worker = undefined;
-  modelViewer.cancelImport();
   modelViewer.clear();
   loadGeneration += 1;
   const generation = loadGeneration;
@@ -1274,19 +1281,11 @@ async function openModelBuffer(name, buffer, format) {
   metrics.textContent = '';
   setLoading(true);
   openedAt = performance.now();
-  setStatus('reading', { name });
-
-  let information;
-  if (format === 'stl') {
-    information = modelViewer.loadStl(buffer);
-  } else {
-    setStatus('modelParsing', { format: format.toUpperCase() });
-    information = await modelViewer.importOcct(
-      buffer,
-      format,
-      './vendor/occt-import-js/occt-import-js-worker.js?v=20260826-stp-history-fix-1',
-    );
-  }
+  setStatus('modelParsing', { format: format.toUpperCase() });
+  const progressStatus = { preparing: 'modelPreparing', uploading: 'modelUploading', retry: 'modelRetry' };
+  const information = await modelViewer.importModel(file, format, (progress) => {
+    if (generation === loadGeneration) setStatus(progressStatus[progress.phase], progress);
+  });
   if (generation !== loadGeneration) return;
 
   const formatDimension = (value) => Number(value).toFixed(value >= 100 ? 1 : 2);
@@ -1295,7 +1294,7 @@ async function openModelBuffer(name, buffer, format) {
   drawingComplete = true;
   document.title = name;
   setLoading(false);
-  setStatus('modelCompleted', { seconds });
+  setStatus(information.coarsened ? 'modelPreviewCompleted' : 'modelCompleted', { seconds });
   metrics.textContent = t('modelMetrics', {
     count: information.triangles.toLocaleString(),
     x: formatDimension(information.dimensions.x),
@@ -1309,14 +1308,18 @@ async function openModelBuffer(name, buffer, format) {
   completeOpen();
 }
 
-async function openDrawingBuffer(name, buffer) {
+async function openDrawingSource(name, source, request) {
   const extension = String(name).split('.').pop().toLowerCase();
   if (CAD_EXTENSIONS.has(extension)) {
-    return openCadBuffer(name, buffer);
+    const buffer = await source.arrayBuffer();
+    if (fileSession.isCurrent(request)) return openCadBuffer(name, buffer);
+    return;
   }
   const modelFormat = MODEL_FORMATS.get(extension);
   if (modelFormat) {
-    return openModelBuffer(name, buffer, modelFormat);
+    const file = source instanceof Blob ? source : await source.blob();
+    if (fileSession.isCurrent(request)) return openModelFile(name, file, modelFormat);
+    return;
   }
   throw new Error(t('unsupportedFormat', { extension: extension || '?' }));
 }
@@ -1326,9 +1329,7 @@ async function openFile(file) {
   const request = beginOpen({file, name:file.name});
   try {
     validateFormat(file.name);
-    const buffer = await file.arrayBuffer();
-    if (!fileSession.isCurrent(request)) return;
-    await openDrawingBuffer(file.name, buffer);
+    await openDrawingSource(file.name, file, request);
   } catch (error) {
     if (fileSession.isCurrent(request) && error?.name !== 'AbortError') failOpen(error);
   }
@@ -1347,9 +1348,7 @@ async function openUrl(url) {
     if (!response.ok) {
       throw new Error(`${t('historyPathUnavailable', { name })} (HTTP ${response.status})`);
     }
-    const buffer = await response.arrayBuffer();
-    if (!fileSession.isCurrent(request)) return;
-    await openDrawingBuffer(name, buffer);
+    await openDrawingSource(name, response, request);
   } catch (error) {
     if ((!request || fileSession.isCurrent(request)) && error?.name !== 'AbortError') failOpen(error);
   }
@@ -1676,7 +1675,7 @@ shell=createWorkspaceShell({t,state:workspaceState,fit:()=>{if(workspaceState().
   background:()=>toolBackgroundButton.click(),openPicker:()=>fileInput.click(),cancel:cancelOpen,
   retry:()=>{if(lastSource?.file)openFile(lastSource.file);else if(lastSource?.url)openUrl(lastSource.url);},
   dismissError:()=>{document.querySelector('#errorPanel').hidden=true;openError='';shell.sync();}});
-window.cadViewer={version:'20261015-metal-r3',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
+window.cadViewer={version:'20261204-model-loading',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
   fit:()=>{if(workspaceState().ready)fitView();},zoom:zoomBy,setView:setStandardView};
 applyLanguage();
 resetViewer();

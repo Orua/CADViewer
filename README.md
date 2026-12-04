@@ -226,6 +226,7 @@ Copy the runtime files under `cad-viewer/` to a static web server. At minimum, p
 - `index.html`
 - `viewer.js`
 - `model-viewer.js`
+- `model-loader.js`, `model-worker.js`, and `model-geometry.js`
 - `antique-metal-reference.jpg` when Antique Brass or Antique Silver is enabled
 - `studio-small-09.bin` and `studio-small-09.LICENSE.txt` for studio HDR reflections (serve `.bin` as `application/octet-stream`; procedural reflections remain as a load-failure fallback)
 - `viewer-config.js`
@@ -504,6 +505,7 @@ CADViewer 避免建立完整 CAD 应用通常需要的部分高成本结构，�
 - `index.html`
 - `viewer.js`
 - `model-viewer.js`
+- `model-loader.js`、`model-worker.js` 和 `model-geometry.js`
 - 启用仿古黄铜或仿古银时需要 `antique-metal-reference.jpg`
 - 摄影棚反射需要 `studio-small-09.bin` 和 `studio-small-09.LICENSE.txt`（`.bin` 应返回 `application/octet-stream`；加载失败时保留程序化反射）
 - `viewer-config.js`
