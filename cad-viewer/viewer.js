@@ -1,5 +1,5 @@
 ﻿const canvas = document.querySelector('#fastCanvas');
-import { ModelViewer3D } from './model-viewer.js?v=20261204-model-loading';
+import { LIGHT_GOLD_FINISH, ModelViewer3D } from './model-viewer.js?v=20261204-light-gold';
 import {FileSession, sameOriginFileUrl} from './file-session.js?v=20261012-workspace-1';
 import {SHELL_MESSAGES, createWorkspaceShell, readPreferences, savePreferences} from './viewer-shell.js?v=20261015-side-studio-2';
 
@@ -212,7 +212,7 @@ const MODEL_FORMATS = new Map([
 ]);
 
 const METAL_FINISHES = Object.freeze({
-  'light-gold': { color: [1.00, 0.69, 0.25], roughness: 0.14, reflectionStrength: 1.08, metalBodyTint: 0.13, coat: 0.45 },
+  'light-gold': LIGHT_GOLD_FINISH,
   nickel: { color: [0.76, 0.76, 0.76], roughness: 0.12, reflectionStrength: 1.22, coat: 0.15 },
   '24k-gold': { color: [1.00, 0.75, 0.30], roughness: 0.14, reflectionStrength: 1.0, metalBodyTint: 0.13, coat: 0.12, hueKeep: 0.85, depth: 0.95 },
   gunmetal: { color: [0.18, 0.21, 0.24], roughness: 0.15, reflectionStrength: 1.18, coat: 0.35 },
@@ -1675,7 +1675,7 @@ shell=createWorkspaceShell({t,state:workspaceState,fit:()=>{if(workspaceState().
   background:()=>toolBackgroundButton.click(),openPicker:()=>fileInput.click(),cancel:cancelOpen,
   retry:()=>{if(lastSource?.file)openFile(lastSource.file);else if(lastSource?.url)openUrl(lastSource.url);},
   dismissError:()=>{document.querySelector('#errorPanel').hidden=true;openError='';shell.sync();}});
-window.cadViewer={version:'20261204-model-loading',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
+window.cadViewer={version:'20261204-light-gold',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
   fit:()=>{if(workspaceState().ready)fitView();},zoom:zoomBy,setView:setStandardView};
 applyLanguage();
 resetViewer();

@@ -1,9 +1,17 @@
-import { PRODUCT_STUDIO_SHADER } from './product-studio.js?v=20261015-metal-r3';
+import { PRODUCT_STUDIO_SHADER } from './product-studio.js?v=20261204-light-gold';
 import { METAL_OCCLUSION_PROFILE, MetalOcclusionDepth, metalOcclusionShader } from './metal-occlusion.js?v=20261015-1';
 import { readModelGeometry } from './model-loader.js?v=20261204-model-loading';
 export { isMetalCandidate, parseStl } from './model-geometry.js?v=20261204-model-loading';
 
 const TRIANGLES_PER_UPLOAD = 60_000;
+export const LIGHT_GOLD_FINISH = Object.freeze({
+  color: Object.freeze([1, 0.66, 0.23]),
+  roughness: 0.055,
+  reflectionStrength: 1.08,
+  metalBodyTint: 0.012,
+  coat: 0,
+  polishedStudio: true,
+});
 // Creo's ordinary shaded view is a light, neutral engineering viewport.
 // Keep this independent from the 2D drawing canvas' dark-mode preference.
 const CREO_MODEL_BACKGROUND = '#eef0f4';
@@ -534,11 +542,7 @@ export class ModelViewer3D {
     this.touchPointers = new Map();
     this.pinch = null;
     this.metalFinish = {
-      color: [1.00, 0.69, 0.25],
-      roughness: 0.14,
-      reflectionStrength: 1.08,
-      metalBodyTint: 0.012,
-      coat: 0.45,
+      ...LIGHT_GOLD_FINISH,
       anisotropy: 0,
       hueKeep: 0,
       depth: 0,
@@ -588,6 +592,7 @@ export class ModelViewer3D {
       reflectionStrength: this.gl.getUniformLocation(this.program, 'uReflectionStrength'),
       metalBodyTint: this.gl.getUniformLocation(this.program, 'uMetalBodyTint'),
       coat: this.gl.getUniformLocation(this.program, 'uCoat'),
+      polishedStudio: this.gl.getUniformLocation(this.program, 'uPolishedStudio'),
       anisotropy: this.gl.getUniformLocation(this.program, 'uAnisotropy'),
       hueKeep: this.gl.getUniformLocation(this.program, 'uHueKeep'),
       depth: this.gl.getUniformLocation(this.program, 'uDepth'),
@@ -664,10 +669,13 @@ export class ModelViewer3D {
       : [0.04, 0.03, 0.02];
     this.metalFinish = {
       color: color.length === 3 && color.every(Number.isFinite) ? color.map((value) => clamp(value, 0, 1)) : this.metalFinish.color,
-      roughness: clamp(Number(finish.roughness) || this.metalFinish.roughness, 0.06, 0.62),
+      // The polished preset is stored at 0.055. The shader uses the same
+      // effective lower limit of 0.06 as WebCAD's finish shader.
+      roughness: clamp(Number(finish.roughness) || this.metalFinish.roughness, finish.polishedStudio ? 0.055 : 0.06, 0.62),
       reflectionStrength: clamp(Number(finish.reflectionStrength) || this.metalFinish.reflectionStrength, 0.25, 1.6),
       metalBodyTint: clamp(Number.isFinite(Number(finish.metalBodyTint)) ? Number(finish.metalBodyTint) : 0.012, 0, 0.2),
       coat: clamp(Number.isFinite(Number(finish.coat)) ? Number(finish.coat) : 0, 0, 1),
+      polishedStudio: Boolean(finish.polishedStudio),
       anisotropy: clamp(Number.isFinite(Number(finish.anisotropy)) ? Number(finish.anisotropy) : 0, 0, 1),
       hueKeep: clamp(Number.isFinite(Number(finish.hueKeep)) ? Number(finish.hueKeep) : 0, 0, 1),
       depth: clamp(Number.isFinite(Number(finish.depth)) ? Number(finish.depth) : 0, 0, 3),
@@ -1009,6 +1017,7 @@ export class ModelViewer3D {
     gl.uniform1f(this.locations.reflectionStrength, this.metalFinish.reflectionStrength);
     gl.uniform1f(this.locations.metalBodyTint, this.metalFinish.metalBodyTint);
     gl.uniform1f(this.locations.coat, this.metalFinish.coat);
+    gl.uniform1f(this.locations.polishedStudio, this.metalFinish.polishedStudio ? 1 : 0);
     gl.uniform1f(this.locations.anisotropy, this.metalFinish.anisotropy);
     gl.uniform1f(this.locations.hueKeep, this.metalFinish.hueKeep);
     gl.uniform1f(this.locations.depth, this.metalFinish.depth);

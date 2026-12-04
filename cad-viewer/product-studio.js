@@ -1,4 +1,4 @@
-// Keep this portable lighting source identical in CadViewer and WebCAD.
+// The polished profile uses WebCAD's v4 reflection cards.
 // Camera-space product lighting: side softbox, opposite rim, overhead strip,
 // dark lower flag and a studio sweep with a dark horizon band.
 // v3 (2026-10-15, second pass): white light tent with dark seams/horizon, see productStudioRadiance.
@@ -7,6 +7,8 @@
 // overhead strip, sweep/horizon room gradient, optional screen-space anisotropy.
 export const PRODUCT_STUDIO = Object.freeze({azimuth:-65,elevation:25,key:1.3,fill:0.45,ambient:0.4,version:3,minBlur:0.18,keyPeak:2.4,topPeak:1.2,model:'light-tent'});
 export const PRODUCT_STUDIO_SHADER = /* glsl */`
+uniform float uPolishedStudio;
+
 float productSoftbox(vec3 ray,vec3 center,vec2 size,vec2 blur){
   center=normalize(center);
   vec3 reference=abs(center.y)>0.98?vec3(1.0,0.0,0.0):vec3(0.0,1.0,0.0);
@@ -22,7 +24,7 @@ float productSoftbox(vec3 ray,vec3 center,vec2 size,vec2 blur){
   return edge.x*edge.y*core*smoothstep(0.05,0.2,facing);
 }
 vec3 productStudioRadiance(vec3 ray,float roughness,float anisotropy,vec3 keyDirection,vec3 levels){
-  float blur=0.18+roughness*roughness*1.8;
+  float blur=mix(0.18,0.018,uPolishedStudio)+roughness*roughness*1.8;
   // Brushed finishes stretch reflections across the brushing direction.
   vec2 blur2=vec2(blur*(1.0+anisotropy*2.2),blur*(1.0-anisotropy*0.35));
   // v3 light tent: catalogue photos of plated hardware reflect a mostly white
@@ -36,7 +38,7 @@ vec3 productStudioRadiance(vec3 ray,float roughness,float anisotropy,vec3 keyDir
   float cameraOpening=smoothstep(0.55,0.95,ray.z);
   float dark=clamp(0.96*horizon+0.7*seamTop+0.65*seamSide,0.0,0.97);
   float room=tent*(1.0-dark)*(1.0-0.55*cameraOpening);
-  float key=productSoftbox(ray,keyDirection,vec2(0.50,0.80),blur2);
+  float key=productSoftbox(ray,keyDirection,vec2(mix(0.50,0.24,uPolishedStudio),0.80),blur2);
   float rim=productSoftbox(ray,vec3(0.88,0.14,-0.30),vec2(0.12,0.95),blur2);
   float top=productSoftbox(ray,vec3(0.0,0.97,0.24),vec2(0.85,0.20),blur2);
   float flag=productSoftbox(ray,vec3(0.15,-0.62,0.77),vec2(0.38,0.10),blur2+0.06);
