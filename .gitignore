@@ -16,6 +16,7 @@ node_modules/
 
 # Experimental builds not used by the default viewer
 cad-viewer/assets/
+cad-viewer/webcad-runtime/
 cad-viewer/workers/
 cad-viewer/chinese-ui.js
 cad-viewer/large-array-push-fix.js

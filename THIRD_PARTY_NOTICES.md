@@ -43,3 +43,6 @@ The bundled SHX parsing code retains its license notice at `cad-viewer/vendor/sh
 ## Fonts
 
 The self-hosted public font sample under `cad-data/open/fonts/` contains only Basic, Tenor Sans and VT323. Their SIL Open Font License texts are retained under `cad-data/open/licenses/`; source metadata is recorded in `cad-data/open/README.md` and `cad-data/open/manifest.json`. Other locally installed CAD fonts are intentionally excluded because their redistribution rights have not been established.
+## Optional WebCAD 3D runtime
+
+The WebCAD runtime build uses the viewport, material registry and mesh policies from [WebCAD revision 6308ccdb](https://github.com/Orua/WebCAD/tree/6308ccdb2c6c6999cdd1db53030330a5313843c2). It includes Three.js 0.180.0 and Replicad 1.1.0 under MIT, plus the matched Replicad/Open CASCADE browser kernel under LGPL-2.1 with the applicable Open CASCADE exception. The build copies the license texts and WebCAD's corresponding-source instructions into the runtime folder. The integration sources and build entry are under `scripts/webcad-runtime/` and `scripts/build-webcad-runtime.mjs`.

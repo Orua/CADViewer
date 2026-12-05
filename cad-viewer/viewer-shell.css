@@ -18,6 +18,25 @@ dialog{color:var(--ink);border:0;border-radius:12px;padding:0;background:var(--s
 .format-badge,.command-trigger kbd,.file-kind,.sidebar-footnote,.statusbar,.statusbar a{font-size:11px}
 .trial-notice{font-size:10px}.empty-mark{background:transparent;border-radius:0}
 .loading-panel,.error-panel,.metal-finish-panel{box-shadow:0 8px 30px #00000024}
+.webcad-model-host{position:absolute;inset:0;overflow:hidden}
+.webcad-model-host>canvas{display:block;width:100%;height:100%}
+.webcad-model-host>.view-cube-control{display:none}
+.metal-finish-panel [hidden]{display:none}
+[data-webcad-display]{display:grid;gap:8px}
+[data-webcad-display] details{border-top:1px solid var(--border,#d3dbe5);padding-top:8px}
+[data-webcad-display] summary{cursor:pointer;font-size:13px;font-weight:600}
+.model-icon-row{display:flex;flex-wrap:wrap;gap:6px}
+[data-webcad-display] details .model-icon-row{margin-top:8px}
+[data-webcad-display] details .model-icon-row+.model-icon-row{padding-top:8px;border-top:1px solid var(--border,#d3dbe5)}
+.model-icon-choice{display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--border,#d3dbe5);border-radius:6px;background:var(--surface);color:inherit;cursor:pointer}
+.model-icon-choice:hover,.model-icon-choice[aria-pressed="true"]{background:var(--active,#e5eeff);color:#144d9f}
+.model-icon-choice[aria-pressed="true"]{border-color:#2369ca}
+.model-icon-choice>svg{width:21px;height:21px}
+.model-icon-swatch{width:19px;height:19px;border-radius:50%;background:var(--metal);border:1px solid #0004}
+@media(max-width:430px){
+  :is(#finishToggle,#toolPanButton,#toolFitButton,#toolZoomWindowButton){width:34px;padding:0;justify-content:center}
+  :is(#finishToggle,#toolPanButton,#toolFitButton,#toolZoomWindowButton) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 .zoom-controls{box-shadow:0 4px 18px #00000024}
 dialog{box-shadow:0 14px 50px #00000035}
 @media(prefers-reduced-motion:reduce){button{transition:none}.loading-spinner{animation:none}}

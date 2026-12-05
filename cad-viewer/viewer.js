@@ -1,5 +1,7 @@
 ﻿const canvas = document.querySelector('#fastCanvas');
-import { LIGHT_GOLD_FINISH, ModelViewer3D } from './model-viewer.js?v=20261204-light-gold';
+import { LIGHT_GOLD_FINISH } from './model-viewer.js?v=20261204-light-gold';
+import { WebCadModelViewer } from './webcad-model-viewer.js?v=20261205-customer-display';
+import { showWebCadDisplayPanel } from './webcad-display-panel.js?v=20261205-customer-display';
 import {FileSession, sameOriginFileUrl} from './file-session.js?v=20261012-workspace-1';
 import {SHELL_MESSAGES, createWorkspaceShell, readPreferences, savePreferences} from './viewer-shell.js?v=20261015-side-studio-2';
 
@@ -69,6 +71,7 @@ const MESSAGES = {
     fastPreview: '快速预览：正在移动缓存图…', refining: '正在精绘...', refineComplete: '精绘完成：{seconds}s', reading: '正在解析...读取 {name}…',
     decoding: '正在解析...解码 DWG…', initializingParser: '正在解析...初始化解析器…', loadingOutline: '正在解析...载入轮廓线…',
     modelParsing: '正在解析 {format} 模型…', modelPreparing: '正在整理显示网格…',
+    modelMeshing: '正在生成显示网格（{completed} / {total} 个曲面）…',
     modelUploading: '正在显示三维模型（{completed} / {total} 个三角面）…',
     modelRetry: '正在降低显示网格精度并重试…',
     modelCompleted: '全部完成：{seconds}s', modelPreviewCompleted: '大模型预览已完成：{seconds}s',
@@ -89,6 +92,7 @@ const MESSAGES = {
     fastPreview: 'Fast preview: moving cached drawing…', refining: 'Refining...', refineComplete: 'Refinement complete: {seconds}s', reading: 'Parsing... reading {name}…',
     decoding: 'Parsing... decoding DWG…', initializingParser: 'Parsing... initializing parser…', loadingOutline: 'Parsing... loading outline lines…',
     modelParsing: 'Parsing {format} model…', modelPreparing: 'Preparing display mesh…',
+    modelMeshing: 'Meshing model ({completed} / {total} faces)…',
     modelUploading: 'Displaying 3D model ({completed} / {total} triangles)…',
     modelRetry: 'Retrying with a coarser display mesh…',
     modelCompleted: 'Complete: {seconds}s', modelPreviewCompleted: 'Large model preview ready: {seconds}s',
@@ -240,15 +244,21 @@ const METAL_FINISHES = Object.freeze({
   },
 });
 
-const modelViewer = new ModelViewer3D(modelCanvas, {
+const modelViewer = new WebCadModelViewer(modelCanvas, {
   background: modelBackgroundColor,
   zoomWindow,
   onInteractionModeChange: (mode) => setInteractionMode(mode),
+  onRuntimeReady: () => refreshModelDisplayPanel(),
 });
+
+function refreshModelDisplayPanel() {
+  if (modelViewer.runtime) showWebCadDisplayPanel(metalFinishPanel, modelViewer, selectMetalFinish, language);
+}
+window.addEventListener('cadviewer-languagechange', refreshModelDisplayPanel);
 
 function selectMetalFinish(name) {
   const finish = METAL_FINISHES[name] || METAL_FINISHES['light-gold'];
-  modelViewer.setMetalFinish(finish);
+  modelViewer.setMetalFinish(name, finish);
   for (const button of metalFinishButtons) {
     const selected = button.dataset.metalFinish === name;
     button.classList.toggle('is-active', selected);
@@ -260,7 +270,7 @@ function selectMetalFinish(name) {
 for (const button of metalFinishButtons) {
   button.addEventListener('click', () => selectMetalFinish(button.dataset.metalFinish));
 }
-selectMetalFinish(METAL_FINISHES[preferences.finish] ? preferences.finish : 'light-gold');
+selectMetalFinish(typeof preferences.finish === 'string' ? preferences.finish : 'light-gold');
 modelEdgesToggle.checked = preferences.surfaceEdges !== false;
 modelViewer.setSurfaceEdges(modelEdgesToggle.checked);
 function setSurfaceEdges(visible) {
@@ -1282,7 +1292,7 @@ async function openModelFile(name, file, format) {
   setLoading(true);
   openedAt = performance.now();
   setStatus('modelParsing', { format: format.toUpperCase() });
-  const progressStatus = { preparing: 'modelPreparing', uploading: 'modelUploading', retry: 'modelRetry' };
+  const progressStatus = { preparing: 'modelPreparing', uploading: 'modelUploading', meshing: 'modelMeshing', retry: 'modelRetry' };
   const information = await modelViewer.importModel(file, format, (progress) => {
     if (generation === loadGeneration) setStatus(progressStatus[progress.phase], progress);
   });
@@ -1665,7 +1675,7 @@ function workspaceState() {
   return {name:currentName,format:currentName.split('.').pop()?.toUpperCase(),renderer:activeRenderer,
     loading:drawingLoadActive,error:openError,ready:drawingComplete&&!drawingLoadActive,
     mode:interactionMode,light:(activeRenderer==='model'?modelBackgroundColor:backgroundColor)!=='#090b0e',
-    surfaceEdges:modelViewer.surfaceEdges,recessShading:modelViewer.occlusionDepth.available,
+    surfaceEdges:modelViewer.surfaceEdges,recessShading:modelViewer.occlusionDepth.available,display:modelViewer.displayState,
     camera:activeRenderer==='model'?{yaw:modelViewer.yaw,pitch:modelViewer.pitch,distance:modelViewer.distance}:camera?{...camera}:null};
 }
 function setStandardView(view) {if(workspaceState().ready&&activeRenderer==='model')modelViewer.setView(view);}
@@ -1675,7 +1685,7 @@ shell=createWorkspaceShell({t,state:workspaceState,fit:()=>{if(workspaceState().
   background:()=>toolBackgroundButton.click(),openPicker:()=>fileInput.click(),cancel:cancelOpen,
   retry:()=>{if(lastSource?.file)openFile(lastSource.file);else if(lastSource?.url)openUrl(lastSource.url);},
   dismissError:()=>{document.querySelector('#errorPanel').hidden=true;openError='';shell.sync();}});
-window.cadViewer={version:'20261204-light-gold',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
+window.cadViewer={version:'20261205-customer-display',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
   fit:()=>{if(workspaceState().ready)fitView();},zoom:zoomBy,setView:setStandardView};
 applyLanguage();
 resetViewer();
