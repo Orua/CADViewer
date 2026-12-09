@@ -128,7 +128,7 @@ export class WebCadModelViewer {
   }
 
   startWorker() {
-    this.worker = new Worker(new URL('./webcad-runtime/worker.js?v=20261205-customer-display', import.meta.url), { type: 'module' });
+    this.worker = new Worker(new URL('./webcad-runtime/worker.js?v=20261209-wasm-gzip', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }) => {
       if (data.type === 'batch') {
         this.viewport.addProgressiveMesh(data.batch);

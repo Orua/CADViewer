@@ -1,4 +1,5 @@
 import init from './replicad_single.js';
+import { initWithCompressedWasm } from './gzip-wasm.mjs';
 import * as cad from 'replicad';
 import { displayComplexity, isWasmMemoryError, meshFacesProgressively, recoverMissingFaces, canMeshTrimmedBodyTogether } from '../src/modeling/io/display-budget.js';
 import { displayEdges, displayMetadata, isPlanarPolygon, refineExactDisplay } from '../src/modeling/io/adaptive-display.js';
@@ -11,7 +12,8 @@ let shape, engine, sourceBytes, version = 0, coarsen = 1;
 const release = shapes => shapes.forEach(item => item.delete());
 const kernel = async () => {
   if (engine) return engine;
-  const oc = await init({ locateFile: path => new URL(path, self.location.href).href });
+  const options = { locateFile: path => new URL(path, self.location.href).href };
+  const oc = await initWithCompressedWasm(init, options, options.locateFile(__CADVIEWER_GZIP_WASM__));
   cad.setOC(oc);
   engine = { oc, shapes: new Map(), renderCache: new Map() };
   return engine;
