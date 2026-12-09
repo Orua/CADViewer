@@ -3,6 +3,18 @@ import { readModelGeometry } from './model-loader.js?v=20261209-cylinder-normals
 
 const timeoutMs = 120_000;
 const abortReason = () => new DOMException('Model import cancelled.', 'AbortError');
+const runtimeDirectory = new URL('./webcad-runtime/', import.meta.url);
+
+async function loadPreviewManifest() {
+  const response = await fetch(new URL('preview-runtime.json', runtimeDirectory), { cache: 'no-cache' });
+  if (!response.ok) throw new Error('The shared preview runtime is unavailable.');
+  const manifest = await response.json();
+  if (manifest.version !== 1 || !/^viewport-[a-f0-9]{16}\.js$/.test(manifest.viewport) ||
+      !/^worker-[a-f0-9]{16}\.js$/.test(manifest.worker)) {
+    throw new Error('Unexpected preview runtime manifest.');
+  }
+  return manifest;
+}
 
 export class WebCadModelViewer {
   constructor(canvas, options) {
@@ -27,7 +39,8 @@ export class WebCadModelViewer {
   async initialize() {
     let runtime;
     try {
-      runtime = await import('./webcad-runtime/viewport.js?v=20261205-customer-display');
+      this.previewManifest = await loadPreviewManifest();
+      runtime = await import(new URL(this.previewManifest.viewport, runtimeDirectory).href);
     } catch (error) {
       // The source-only static distribution can still open models before the
       // optional WebCAD runtime is built.
@@ -128,7 +141,7 @@ export class WebCadModelViewer {
   }
 
   startWorker() {
-    this.worker = new Worker(new URL('./webcad-runtime/worker.js?v=20261209-cylinder-normals', import.meta.url), { type: 'module' });
+    this.worker = new Worker(new URL(this.previewManifest.worker, runtimeDirectory), { type: 'module' });
     this.worker.onmessage = ({ data }) => {
       if (data.type === 'batch') {
         this.viewport.addProgressiveMesh(data.batch);
@@ -186,16 +199,6 @@ export class WebCadModelViewer {
       }
       abort.signal.throwIfAborted();
       this.viewport.setBodies([body]);
-      // The bundled viewport generates LOD normals by default. STL patches
-      // carry their own split normals to keep the same shading during orbit.
-      for (const patch of this.viewport.objects.get(body.id)?.displayPatches ?? []) {
-        for (const lod of patch.lods) {
-          if (!lod.normals) continue;
-          const normal = lod.geometry.getAttribute('normal');
-          normal.array.set(lod.normals);
-          normal.needsUpdate = true;
-        }
-      }
       this.viewport.markModel({ revision: this.sequence });
       this.viewport.view('iso');
       this.viewport.renderFrame();

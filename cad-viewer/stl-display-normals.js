@@ -1,4 +1,5 @@
-import { classifyCylinderFaces, detectStlCylinders, writeCylinderNormal } from './stl-cylinder-normals.js?v=20261209-cylinder-normals';
+// Standalone snapshot generated from WebCAD src/mesh/stl-display-normals.js by scripts/build-webcad-runtime.mjs.
+import { classifyCylinderFaces, detectStlCylinders, writeCylinderNormal } from './stl-cylinder-normals.js?v=2e47ec6b5bb76679';
 
 const creaseCosine = Math.cos(34 * Math.PI / 180);
 

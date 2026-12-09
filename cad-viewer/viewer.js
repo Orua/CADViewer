@@ -1,6 +1,6 @@
 const canvas = document.querySelector('#fastCanvas');
 import { LIGHT_GOLD_FINISH } from './model-viewer.js?v=20261204-light-gold';
-import { WebCadModelViewer } from './webcad-model-viewer.js?v=20261209-cylinder-normals';
+import { WebCadModelViewer } from './webcad-model-viewer.js?v=20261209-shared-preview';
 import {FileSession, sameOriginFileUrl} from './file-session.js?v=20261012-workspace-1';
 import {SHELL_MESSAGES, createWorkspaceShell, readPreferences, savePreferences} from './viewer-shell.js?v=20261205-grouped-menu';
 
@@ -1691,7 +1691,7 @@ shell=createWorkspaceShell({t,state:workspaceState,fit:()=>{if(workspaceState().
   background:()=>toolBackgroundButton.click(),openPicker:()=>fileInput.click(),cancel:cancelOpen,
   retry:()=>{if(lastSource?.file)openFile(lastSource.file);else if(lastSource?.url)openUrl(lastSource.url);},
   dismissError:()=>{document.querySelector('#errorPanel').hidden=true;openError='';shell.sync();}});
-window.cadViewer={version:'20261209-cylinder-normals',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
+window.cadViewer={version:'20261209-shared-preview',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
   fit:()=>{if(workspaceState().ready)fitView();},zoom:zoomBy,setView:setStandardView};
 applyLanguage();
 resetViewer();

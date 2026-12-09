@@ -1,3 +1,4 @@
+// Standalone snapshot generated from WebCAD src/mesh/stl-cylinder-normals.js by scripts/build-webcad-runtime.mjs.
 const radians = Math.PI / 180;
 const minBendCosine = Math.cos(14 * radians);
 const maxBendCosine = Math.cos(0.35 * radians);

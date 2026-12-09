@@ -7,7 +7,6 @@ import { EXACT_DISPLAY } from '../src/viewport/exact-display-policy.js';
 import { renderQuality } from '../src/render-quality.js';
 import { MeshShape } from '../src/mesh/mesh-shape.js';
 import { decodeBinarySTL } from '../src/mesh/stl-source.js';
-import { buildStlDisplayMesh } from './stl-display-normals.js';
 
 let shape, engine, sourceBytes, version = 0, coarsen = 1;
 const release = shapes => shapes.forEach(item => item.delete());
@@ -78,7 +77,8 @@ function sendBody(requestId, body) {
   for (const patch of body.displayPatches ?? []) {
     transfers.push(patch.indices.buffer);
     for (const lod of patch.lods) {
-      transfers.push(lod.positions.buffer, lod.indices.buffer, lod.normals.buffer);
+      transfers.push(lod.positions.buffer, lod.indices.buffer);
+      if (lod.normals?.length) transfers.push(lod.normals.buffer);
     }
   }
   send({ type: 'body', requestId, body }, transfers);
@@ -90,13 +90,7 @@ self.onmessage = async ({ data }) => {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const mesh = decodeBinarySTL(bytes, 'mm');
       const stl = new MeshShape(mesh, { units: 'mm', sourceFormat: 'stl', report: mesh.report });
-      const body = stl.describe({ id: 'model', name: file.name });
-      const display = buildStlDisplayMesh(body.positions, body.indices, { displayPatches: body.displayPatches });
-      sendBody(requestId, {
-        ...body,
-        ...display,
-        meshReport: { ...body.meshReport, displayVertexCount: display.positions.length / 3 },
-      });
+      sendBody(requestId, stl.describe({ id: 'model', name: file.name }));
     } else if (type === 'open') {
       await kernel();
       sourceBytes = file.size;
