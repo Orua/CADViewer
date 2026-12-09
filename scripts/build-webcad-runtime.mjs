@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { gzipSync } from 'node:zlib';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -20,7 +21,7 @@ run('git', ['-C', webcad, 'archive', '--format=tar', `--output=${archive}`, ref,
 run('tar', ['-xf', archive, '-C', scratch]);
 const integration = join(scratch, 'cadviewer');
 await mkdir(integration, { recursive: true });
-for (const file of ['viewport.js', 'worker.js']) {
+for (const file of ['viewport.js', 'worker.js', 'gzip-wasm.mjs']) {
   await copyFile(join(import.meta.dirname, 'webcad-runtime', file), join(integration, file));
 }
 const materials = join(scratch, 'src', 'metal-materials.js');
@@ -36,13 +37,21 @@ for (const [file, hash] of Object.entries(files)) {
   if (createHash('sha256').update(await readFile(path)).digest('hex') !== hash) throw new Error(`Unexpected OCCT runtime: ${file}`);
   await copyFile(path, join(out, file));
 }
+const wasm = await readFile(join(out, 'replicad_single.wasm'));
+const compressedWasm = gzipSync(wasm, { level: 6 });
+const compressedHash = createHash('sha256').update(compressedWasm).digest('hex').slice(0, 16);
+const compressedName = 'replicad-single-' + compressedHash + '.wasm-gzip.bin';
+await writeFile(join(out, compressedName), compressedWasm);
 const require = createRequire(join(resolve(webcad), 'package.json'));
 await require('esbuild').build({
   entryPoints: [join(integration, 'viewport.js'), join(integration, 'worker.js')],
   outdir: out, bundle: true, format: 'esm', target: 'es2022', minify: true,
   external: ['./replicad_single.js'],
   nodePaths: [join(resolve(webcad), 'node_modules')],
-  define: { 'import.meta.env': JSON.stringify({ BASE_URL: './' }) },
+  define: {
+    'import.meta.env': JSON.stringify({ BASE_URL: './' }),
+    __CADVIEWER_GZIP_WASM__: JSON.stringify(compressedName),
+  },
 });
 for (const license of ['three-0.180.0-MIT.txt', 'replicad-1.1.0-MIT.txt', 'replicad-opencascadejs-1.1.0-LGPL-2.1-only.txt', 'OCCT-modeling-8.0.1-exception.txt']) {
   await copyFile(join(scratch, 'LICENSES', license), join(out, license));
