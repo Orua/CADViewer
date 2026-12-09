@@ -5,11 +5,11 @@ import { gzipSync } from 'node:zlib';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-const [webcad, scratch] = process.argv.slice(2);
-if (!webcad || !scratch) throw new Error('Usage: node scripts/build-webcad-runtime.mjs <WebCAD checkout> <empty build directory>');
+const [webcad, scratch, output] = process.argv.slice(2);
+if (!webcad || !scratch) throw new Error('Usage: node scripts/build-webcad-runtime.mjs <WebCAD checkout> <empty build directory> [output directory]');
 const ref = '6308ccdb2c6c6999cdd1db53030330a5313843c2';
 const root = resolve(import.meta.dirname, '..');
-const out = join(root, 'cad-viewer', 'webcad-runtime');
+const out = output ? resolve(output) : join(root, 'cad-viewer', 'webcad-runtime');
 await mkdir(scratch, { recursive: true });
 await mkdir(out, { recursive: true });
 function run(command, args, options = {}) {
@@ -23,6 +23,9 @@ const integration = join(scratch, 'cadviewer');
 await mkdir(integration, { recursive: true });
 for (const file of ['viewport.js', 'worker.js', 'gzip-wasm.mjs']) {
   await copyFile(join(import.meta.dirname, 'webcad-runtime', file), join(integration, file));
+}
+for (const file of ['stl-display-normals.js', 'stl-cylinder-normals.js']) {
+  await copyFile(join(root, 'cad-viewer', file), join(integration, file));
 }
 const materials = join(scratch, 'src', 'metal-materials.js');
 const materialSource = await readFile(materials, 'utf8');

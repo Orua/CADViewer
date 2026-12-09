@@ -13,7 +13,7 @@ async function loadOpenCascade() {
 self.onmessage = async ({ data: { file, format, parameters } }) => {
   try {
     const [{ parseStl, geometryFromOcctResult }, buffer, occt] = await Promise.all([
-      import('./model-geometry.js?v=20261204-model-loading'),
+      import('./model-geometry.js?v=20261209-cylinder-normals'),
       file.arrayBuffer(),
       format === 'stl' ? null : loadOpenCascade(),
     ]);

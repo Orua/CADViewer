@@ -1,5 +1,5 @@
-import { ModelViewer3D } from './model-viewer.js?v=20261204-light-gold';
-import { readModelGeometry } from './model-loader.js?v=20261204-model-loading';
+import { ModelViewer3D } from './model-viewer.js?v=20261209-cylinder-normals';
+import { readModelGeometry } from './model-loader.js?v=20261209-cylinder-normals';
 
 const timeoutMs = 120_000;
 const abortReason = () => new DOMException('Model import cancelled.', 'AbortError');
@@ -128,7 +128,7 @@ export class WebCadModelViewer {
   }
 
   startWorker() {
-    this.worker = new Worker(new URL('./webcad-runtime/worker.js?v=20261209-wasm-gzip', import.meta.url), { type: 'module' });
+    this.worker = new Worker(new URL('./webcad-runtime/worker.js?v=20261209-cylinder-normals', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }) => {
       if (data.type === 'batch') {
         this.viewport.addProgressiveMesh(data.batch);
@@ -186,6 +186,16 @@ export class WebCadModelViewer {
       }
       abort.signal.throwIfAborted();
       this.viewport.setBodies([body]);
+      // The bundled viewport generates LOD normals by default. STL patches
+      // carry their own split normals to keep the same shading during orbit.
+      for (const patch of this.viewport.objects.get(body.id)?.displayPatches ?? []) {
+        for (const lod of patch.lods) {
+          if (!lod.normals) continue;
+          const normal = lod.geometry.getAttribute('normal');
+          normal.array.set(lod.normals);
+          normal.needsUpdate = true;
+        }
+      }
       this.viewport.markModel({ revision: this.sequence });
       this.viewport.view('iso');
       this.viewport.renderFrame();

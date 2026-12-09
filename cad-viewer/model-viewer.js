@@ -1,7 +1,7 @@
 import { PRODUCT_STUDIO_SHADER } from './product-studio.js?v=20261204-light-gold';
 import { METAL_OCCLUSION_PROFILE, MetalOcclusionDepth, metalOcclusionShader } from './metal-occlusion.js?v=20261015-1';
-import { readModelGeometry } from './model-loader.js?v=20261204-model-loading';
-export { isMetalCandidate, parseStl } from './model-geometry.js?v=20261204-model-loading';
+import { readModelGeometry } from './model-loader.js?v=20261209-cylinder-normals';
+export { isMetalCandidate, parseStl } from './model-geometry.js?v=20261209-cylinder-normals';
 
 const TRIANGLES_PER_UPLOAD = 60_000;
 export const LIGHT_GOLD_FINISH = Object.freeze({

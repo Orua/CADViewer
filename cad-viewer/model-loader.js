@@ -4,7 +4,7 @@ const MODEL_TIMEOUT_MS = 120_000;
 function readModel(file, format, parameters, signal, onProgress) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./model-worker.js?v=20261204-model-loading', import.meta.url));
+    const worker = new Worker(new URL('./model-worker.js?v=20261209-cylinder-normals', import.meta.url));
     function finish(callback, value) {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);

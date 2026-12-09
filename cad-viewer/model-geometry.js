@@ -1,5 +1,6 @@
 import { repairExtrusionNormals } from './extrusion-normals.js?v=20260910-3';
 import { buildSurfaceBoundaryCoordinates } from './surface-boundaries.js?v=20261010-1';
+import { buildStlDisplayMesh } from './stl-display-normals.js?v=20261209-cylinder-normals';
 
 const DEFAULT_MODEL_COLOR = [0.36, 0.65, 0.93];
 
@@ -152,67 +153,46 @@ function finalizeGeometry(rawPositions, rawNormals, rawColors, format, surfaceBo
   };
 }
 
+function finalizeStl(positions, format) {
+  const geometry = finalizeGeometry(positions, new Float32Array(positions.length), null, format);
+  // The legacy shader uses the same lighting on either side of a triangle.
+  const { indices, normals } = buildStlDisplayMesh(geometry.positions, undefined, { flipReversed: false });
+  for (let corner = 0; corner < indices.length; corner++) {
+    const at = corner * 3, normal = indices[corner] * 3;
+    geometry.normals[at] = normals[normal];
+    geometry.normals[at + 1] = normals[normal + 1];
+    geometry.normals[at + 2] = normals[normal + 2];
+  }
+  return geometry;
+}
+
 function parseBinaryStl(buffer, faceCount) {
   const view = new DataView(buffer);
   const positions = new Float32Array(faceCount * 9);
-  const normals = new Float32Array(faceCount * 9);
-  let sourceOffset = 84;
-  let targetOffset = 0;
-
-  for (let face = 0; face < faceCount; face += 1) {
-    let normal = [
-      view.getFloat32(sourceOffset, true),
-      view.getFloat32(sourceOffset + 4, true),
-      view.getFloat32(sourceOffset + 8, true),
-    ];
-    sourceOffset += 12;
-    const vertices = [];
-    for (let vertex = 0; vertex < 3; vertex += 1) {
-      vertices.push([
-        view.getFloat32(sourceOffset, true),
-        view.getFloat32(sourceOffset + 4, true),
-        view.getFloat32(sourceOffset + 8, true),
-      ]);
-      sourceOffset += 12;
-    }
-    sourceOffset += 2;
-    normal = Math.hypot(...normal) < 1e-12
-      ? faceNormal(vertices[0], vertices[1], vertices[2])
-      : normalizeVector(...normal);
-    for (const vertex of vertices) {
-      positions.set(vertex, targetOffset);
-      normals.set(normal, targetOffset);
-      targetOffset += 3;
+  for (let face = 0; face < faceCount; face++) {
+    const source = 84 + face * 50 + 12;
+    for (let coordinate = 0; coordinate < 9; coordinate++) {
+      positions[face * 9 + coordinate] = view.getFloat32(source + coordinate * 4, true);
     }
   }
-  return finalizeGeometry(positions, normals, null, 'Binary STL');
+  return finalizeStl(positions, 'Binary STL');
 }
 
 function parseAsciiStl(buffer) {
   const text = new TextDecoder('utf-8').decode(buffer);
   const positions = [];
-  const normals = [];
-  let vertices = [];
-  let normal;
+  const vertices = [];
 
   for (const line of text.split(/\r?\n/)) {
     const parts = line.trim().split(/\s+/);
-    if (parts[0] === 'facet' && parts[1] === 'normal') {
-      normal = [Number.parseFloat(parts[2]), Number.parseFloat(parts[3]), Number.parseFloat(parts[4])];
-    } else if (parts[0] === 'vertex' && parts.length >= 4) {
-      vertices.push([Number.parseFloat(parts[1]), Number.parseFloat(parts[2]), Number.parseFloat(parts[3])]);
-      if (vertices.length === 3) {
-        const validNormal = normal && normal.every(Number.isFinite);
-        const triangleNormal = validNormal ? normalizeVector(...normal) : faceNormal(...vertices);
-        for (const vertex of vertices) {
-          positions.push(...vertex);
-          normals.push(...triangleNormal);
-        }
-        vertices = [];
-      }
+    if (parts[0] !== 'vertex' || parts.length < 4) continue;
+    vertices.push(Number.parseFloat(parts[1]), Number.parseFloat(parts[2]), Number.parseFloat(parts[3]));
+    if (vertices.length === 9) {
+      positions.push(...vertices);
+      vertices.length = 0;
     }
   }
-  return finalizeGeometry(positions, normals, null, 'ASCII STL');
+  return finalizeStl(positions, 'ASCII STL');
 }
 
 export function parseStl(buffer) {
