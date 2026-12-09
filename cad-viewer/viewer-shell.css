@@ -21,18 +21,15 @@ dialog{color:var(--ink);border:0;border-radius:12px;padding:0;background:var(--s
 .webcad-model-host{position:absolute;inset:0;overflow:hidden}
 .webcad-model-host>canvas{display:block;width:100%;height:100%}
 .webcad-model-host>.view-cube-control{display:none}
-.metal-finish-panel [hidden]{display:none}
-[data-webcad-display]{display:grid;gap:8px}
-[data-webcad-display] details{border-top:1px solid var(--border,#d3dbe5);padding-top:8px}
-[data-webcad-display] summary{cursor:pointer;font-size:13px;font-weight:600}
-.model-icon-row{display:flex;flex-wrap:wrap;gap:6px}
-[data-webcad-display] details .model-icon-row{margin-top:8px}
-[data-webcad-display] details .model-icon-row+.model-icon-row{padding-top:8px;border-top:1px solid var(--border,#d3dbe5)}
-.model-icon-choice{display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--border,#d3dbe5);border-radius:6px;background:var(--surface);color:inherit;cursor:pointer}
-.model-icon-choice:hover,.model-icon-choice[aria-pressed="true"]{background:var(--active,#e5eeff);color:#144d9f}
-.model-icon-choice[aria-pressed="true"]{border-color:#2369ca}
-.model-icon-choice>svg{width:21px;height:21px}
-.model-icon-swatch{width:19px;height:19px;border-radius:50%;background:var(--metal);border:1px solid #0004}
+.metal-finish-panel{width:min(320px,calc(100% - 28px));padding:20px 16px;border-radius:12px}
+.metal-finish-panel .sidebar-heading h2{font-size:15px}
+.metal-finish-panel .finish-help,.metal-finish-panel .finish-footnote,.metal-finish-panel .finish-group-label{font-size:13px}
+.metal-finish-panel label.finish-help{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+.metal-finish-panel .finish-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.metal-finish-panel .metal-finish-button{min-height:52px;padding:8px;gap:9px;font-size:13px}
+.metal-finish-panel .metal-finish-button.is-active{color:var(--accent)}
+.metal-finish-panel .metal-finish-swatch{width:26px;height:26px}
+@media(max-width:767px){.metal-finish-panel{width:min(320px,calc(100% - 16px));max-height:calc(100% - 16px)}}
 @media(max-width:430px){
   :is(#finishToggle,#toolPanButton,#toolFitButton,#toolZoomWindowButton){width:34px;padding:0;justify-content:center}
   :is(#finishToggle,#toolPanButton,#toolFitButton,#toolZoomWindowButton) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

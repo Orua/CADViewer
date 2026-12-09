@@ -16,7 +16,7 @@ node scripts/build-webcad-runtime.mjs <WebCAD checkout> <external build director
 
 The build requires a WebCAD checkout with its installed dependencies and matched Replicad JavaScript/WASM pair. It reads the pinned WebCAD source revision from Git and creates `cad-viewer/webcad-runtime/`. Deploy that directory with the viewer and keep the accompanying notices and source instructions. IGES uses the existing OCCT importer and renders its mesh in the shared viewport. The source-only viewer can still open models with the existing static 3D runtime.
 
-Set the customer defaults in the deployment's `viewer-config.js` under `window.CAD_VIEWER_CONFIG.webcadDisplay`. The supported keys are `finish`, `mode`, `quality`, `lighting` (WebCAD display preferences such as exposure and environment mode), and `materials` (the WebCAD version 1 material registry). Unspecified settings use the built-in defaults. The appearance panel offers icon shortcuts for finishes and display modes, with the full labels available to assistive technology.
+Set the customer defaults in the deployment's `viewer-config.js` under `window.CAD_VIEWER_CONFIG.webcadDisplay`. The supported keys are `finish`, `mode`, `quality`, `lighting` (WebCAD display preferences such as exposure and environment mode), and `materials` (the WebCAD version 1 material registry). Unspecified settings use the built-in defaults. The appearance panel presents three groups of finish swatches with labels and a soft-edge toggle.
 
 CADViewer is a browser-only, read-only DWG/DXF viewer derived from [mlightcad/cad-viewer](https://github.com/mlightcad/cad-viewer). It focuses on opening large drawings quickly with progressive rendering and reduced main-thread memory pressure.
 

@@ -64,7 +64,8 @@ export class WebCadModelViewer {
     try { preferences = runtime.validateDisplayPreferences(configured.lighting ?? {}); } catch { preferences = {}; }
     viewport.displayPreferences = { ...runtime.DISPLAY_DEFAULTS, ...preferences, background: this.background };
     if (Object.hasOwn(runtime.RENDER_QUALITIES, configured.quality)) this.quality = configured.quality;
-    if (['edges', 'solid', 'wire', 'transparentEdges'].includes(configured.mode)) this.mode = configured.mode;
+    this.mode = ['edges', 'solid', 'wire', 'transparentEdges'].includes(configured.mode)
+      ? configured.mode : this.surfaceEdges ? 'edges' : 'solid';
     if (Object.hasOwn(runtime.METAL_FINISHES, configured.finish)) this.finish = configured.finish;
     this.surfaceEdges = this.mode !== 'solid';
     this.setMetalFinish(Object.hasOwn(runtime.METAL_FINISHES, this.finish) ? this.finish : 'design', this.legacyFinish);

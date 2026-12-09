@@ -1,9 +1,8 @@
 ﻿const canvas = document.querySelector('#fastCanvas');
 import { LIGHT_GOLD_FINISH } from './model-viewer.js?v=20261204-light-gold';
-import { WebCadModelViewer } from './webcad-model-viewer.js?v=20261205-customer-display';
-import { showWebCadDisplayPanel } from './webcad-display-panel.js?v=20261205-customer-display';
+import { WebCadModelViewer } from './webcad-model-viewer.js?v=20261205-grouped-menu';
 import {FileSession, sameOriginFileUrl} from './file-session.js?v=20261012-workspace-1';
-import {SHELL_MESSAGES, createWorkspaceShell, readPreferences, savePreferences} from './viewer-shell.js?v=20261015-side-studio-2';
+import {SHELL_MESSAGES, createWorkspaceShell, readPreferences, savePreferences} from './viewer-shell.js?v=20261205-grouped-menu';
 
 const context = canvas.getContext('2d', { alpha: false });
 const modelCanvas = document.querySelector('#modelCanvas');
@@ -248,29 +247,29 @@ const modelViewer = new WebCadModelViewer(modelCanvas, {
   background: modelBackgroundColor,
   zoomWindow,
   onInteractionModeChange: (mode) => setInteractionMode(mode),
-  onRuntimeReady: () => refreshModelDisplayPanel(),
+  onRuntimeReady: () => syncAppearanceMenu(),
 });
 
-function refreshModelDisplayPanel() {
-  if (modelViewer.runtime) showWebCadDisplayPanel(metalFinishPanel, modelViewer, selectMetalFinish, language);
+function syncAppearanceMenu() {
+  for (const button of metalFinishButtons) {
+    const selected = button.dataset.metalFinish === modelViewer.finish;
+    button.classList.toggle('is-active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  modelEdgesToggle.checked = modelViewer.surfaceEdges;
 }
-window.addEventListener('cadviewer-languagechange', refreshModelDisplayPanel);
 
 function selectMetalFinish(name) {
   const finish = METAL_FINISHES[name] || METAL_FINISHES['light-gold'];
   modelViewer.setMetalFinish(name, finish);
-  for (const button of metalFinishButtons) {
-    const selected = button.dataset.metalFinish === name;
-    button.classList.toggle('is-active', selected);
-    button.setAttribute('aria-pressed', String(selected));
-  }
+  syncAppearanceMenu();
   savePreferences({finish:name});
 }
 
 for (const button of metalFinishButtons) {
   button.addEventListener('click', () => selectMetalFinish(button.dataset.metalFinish));
 }
-selectMetalFinish(typeof preferences.finish === 'string' ? preferences.finish : 'light-gold');
+selectMetalFinish(Object.hasOwn(METAL_FINISHES, preferences.finish) ? preferences.finish : 'light-gold');
 modelEdgesToggle.checked = preferences.surfaceEdges !== false;
 modelViewer.setSurfaceEdges(modelEdgesToggle.checked);
 function setSurfaceEdges(visible) {
@@ -751,6 +750,13 @@ function textFromEntity(entity, matrix) {
   const matrixScaleX = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
   const matrixScaleY = matrix ? Math.hypot(matrix.c, matrix.d) : 1;
   const matrixRotation = matrix ? Math.atan2(matrix.b, matrix.a) : 0;
+  // LibreDWG supplies MTEXT's baseline as a WCS direction vector; its
+  // converted rotation field is always zero. Keep the drawing's text angle.
+  const direction = entity.type === 'MTEXT' ? entity.direction : null;
+  const rotation = Number.isFinite(direction?.x) && Number.isFinite(direction?.y)
+    && (direction.x !== 0 || direction.y !== 0)
+    ? Math.atan2(direction.y, direction.x)
+    : (entity.rotation || 0);
   return {
     text: cleanCadText(entity.text),
     x: transformed.x,
@@ -767,7 +773,7 @@ function textFromEntity(entity, matrix) {
       ? entity.extentsHeight * matrixScaleY
       : null,
     height: Math.max(Math.abs(entity.textHeight || 1) * matrixScaleY, 1e-9),
-    rotation: (entity.rotation || 0) + matrixRotation,
+    rotation: rotation + matrixRotation,
     type: entity.type,
     halign: entity.halign || 0,
     valign: entity.valign || 0,
@@ -1685,7 +1691,7 @@ shell=createWorkspaceShell({t,state:workspaceState,fit:()=>{if(workspaceState().
   background:()=>toolBackgroundButton.click(),openPicker:()=>fileInput.click(),cancel:cancelOpen,
   retry:()=>{if(lastSource?.file)openFile(lastSource.file);else if(lastSource?.url)openUrl(lastSource.url);},
   dismissError:()=>{document.querySelector('#errorPanel').hidden=true;openError='';shell.sync();}});
-window.cadViewer={version:'20261205-customer-display',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
+window.cadViewer={version:'20261205-grouped-menu',getState:workspaceState,openUrl,openFile,cancel:cancelOpen,setSurfaceEdges,
   fit:()=>{if(workspaceState().ready)fitView();},zoom:zoomBy,setView:setStandardView};
 applyLanguage();
 resetViewer();
