@@ -7,10 +7,12 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 const options = process.argv.slice(2);
 const forceWorktree = options.includes('--worktree');
-const [webcad, scratch, output, ref] = options.filter(option => option !== '--worktree');
-if (!webcad || !scratch || (forceWorktree && ref)) {
-  throw new Error('Usage: node scripts/build-webcad-runtime.mjs <WebCAD checkout> <empty build directory> [output directory] [WebCAD ref | --worktree]');
+const release = options.includes('--release');
+const [webcad, scratch, output, ref] = options.filter(option => option !== '--worktree' && option !== '--release');
+if (!webcad || !scratch || (forceWorktree && ref) || (release && (forceWorktree || ref))) {
+  throw new Error('Usage: node scripts/build-webcad-runtime.mjs <WebCAD checkout> <empty build directory> [output directory] [WebCAD ref | --worktree | --release]');
 }
+const sourceRef = release ? '374d5925ce5ab53e684c321ded2fea35766b5cc3' : ref;
 const root = resolve(import.meta.dirname, '..');
 const out = output ? resolve(output) : join(root, 'cad-viewer', 'webcad-runtime');
 const standalone = output ? join(scratch, 'standalone') : join(root, 'cad-viewer');
@@ -27,8 +29,8 @@ function git(args) {
   return result.stdout;
 }
 const sourcePaths = ['src', 'contracts', 'LICENSES', 'CORRESPONDING_SOURCE.md'];
-const revision = git(['rev-parse', `${ref ?? 'HEAD'}^{commit}`]).trim();
-const worktree = forceWorktree || (!ref && Boolean(git(['status', '--porcelain', '--', ...sourcePaths]).trim()));
+const revision = git(['rev-parse', `${sourceRef ?? 'HEAD'}^{commit}`]).trim();
+const worktree = forceWorktree || (!sourceRef && Boolean(git(['status', '--porcelain', '--', ...sourcePaths]).trim()));
 if (worktree) {
   const paths = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...sourcePaths]);
   for (const file of new Set(paths.split('\0').filter(Boolean))) {

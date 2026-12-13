@@ -8,15 +8,15 @@ The 3D worker prepares display buffers and transfers them to the page. After mes
 
 ## WebCAD 3D runtime
 
-Build the shared WebCAD runtime alongside the legacy static files to enable the WebCAD viewport, 14 material presets, display modes, lighting profiles, STEP/BREP refinement and STL display LOD.
+Build the shared WebCAD runtime alongside the legacy static files to enable the WebCAD viewport, 14 material presets, display modes, lighting profiles, STEP/BREP refinement and spatial culling for dense STL meshes.
 
 ```text
-node scripts/build-webcad-runtime.mjs <WebCAD checkout> <external build directory> [output directory] [WebCAD ref | --worktree]
+node scripts/build-webcad-runtime.mjs <WebCAD checkout> <external build directory> [output directory] [WebCAD ref | --worktree | --release]
 ```
 
-The build requires a WebCAD checkout with its installed dependencies and matched Replicad JavaScript/WASM pair. By default it builds from that checkout and records whether it used committed or local source. Use a WebCAD commit for a reproducible release. Deploy the hashed bundles and their dependent assets before publishing `preview-runtime.json`, which records the WebCAD revision and selects the matching viewport and worker.
+The build requires a WebCAD checkout with its installed dependencies and matched Replicad JavaScript/WASM pair. By default it builds from that checkout and records whether it used committed or local source. Use `--release` to rebuild from the pinned WebCAD release commit. Deploy the hashed bundles and their dependent assets before publishing `preview-runtime.json`, which records the WebCAD revision and selects the matching viewport and worker.
 
-Maintain STL crease shading, cylinder normals and rotation LOD in WebCAD's `src/mesh` and `src/viewport.js`. Both viewers use `MeshShape.describe` for STL previews. The build also generates the two STL shading snapshots used by the source-only compatibility renderer. The default build refreshes them in `cad-viewer/`; with a separate output directory, copy the two files in the build directory's `standalone/` next to `model-geometry.js`. Keep the accompanying notices and source instructions. IGES uses the existing OCCT importer and renders its mesh in the shared viewport.
+Maintain STL crease shading, cylinder normals and camera interaction in WebCAD's `src/mesh` and `src/viewport.js`. Both viewers use `MeshShape.describe` for STL previews and retain the displayed surface detail while the camera moves. The build also generates the two STL shading snapshots used by the source-only compatibility renderer. The default build refreshes them in `cad-viewer/`. With a separate output directory, copy the two files in the build directory's `standalone/` next to `model-geometry.js`. Keep the accompanying notices and source instructions. IGES uses the existing OCCT importer and renders its mesh in the shared viewport.
 
 The runtime build also places a content-versioned, gzip-compressed copy of the OpenCascade WASM next to the worker. Serve the `*.wasm-gzip.bin` file as a static binary asset. The worker decompresses and compiles it as a stream. Keep `replicad_single.wasm` next to it for clients without streaming decompression and for recovery if the compressed asset is unavailable.
 

@@ -74,13 +74,7 @@ function exactBody(quality) {
 function sendBody(requestId, body) {
   const transfers = [body.positions.buffer, body.indices.buffer];
   if (body.normals?.length) transfers.push(body.normals.buffer);
-  for (const patch of body.displayPatches ?? []) {
-    transfers.push(patch.indices.buffer);
-    for (const lod of patch.lods) {
-      transfers.push(lod.positions.buffer, lod.indices.buffer);
-      if (lod.normals?.length) transfers.push(lod.normals.buffer);
-    }
-  }
+  for (const patch of body.displayPatches ?? []) transfers.push(patch.indices.buffer);
   send({ type: 'body', requestId, body }, transfers);
 }
 self.onmessage = async ({ data }) => {

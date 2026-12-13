@@ -55,19 +55,14 @@ test('a third distinct face makes the common edge a shading boundary', () => {
   assert.deepEqual(normalAt(mesh, 0), [0, 0, 1]);
 });
 
-test('large mesh patches retain their triangle positions and carry the split LOD normals', () => {
-  const displayPatches = [{
-    indices: Uint32Array.of(1, 0, 3, 0, 2, 4),
-    lods: [{ positions: vertices, indices: roundedAndSharp, maxDisplacementMm: 0.02 }],
-  }];
+test('spatial patches retain triangle positions and share the matching split normals', () => {
+  const displayPatches = [{ indices: Uint32Array.of(1, 0, 3, 0, 2, 4) }];
   const mesh = buildStlDisplayMesh(vertices, roundedAndSharp, { displayPatches });
-  const [patch] = mesh.displayPatches;
-  assert.deepEqual(corners(mesh.positions, patch.indices), corners(vertices, displayPatches[0].indices));
-  const [lod] = patch.lods;
-  assert.equal(lod.maxDisplacementMm, 0.02);
-  assert.deepEqual(corners(lod.positions, lod.indices), corners(vertices, roundedAndSharp));
-  assert.deepEqual(normalAt(lod, 6), [1, 0, 0]);
-  assert.ok(normalAt(lod, 0)[1] > 0.05);
+  const patch = { ...mesh, indices: mesh.displayPatches[0].indices };
+  assert.deepEqual(corners(patch.positions, patch.indices), corners(vertices, displayPatches[0].indices));
+  assert.deepEqual(patch.indices, mesh.indices.slice(3));
+  assert.deepEqual(normalAt(patch, 3), [1, 0, 0]);
+  assert.ok(normalAt(patch, 1)[1] > 0.05);
 });
 
 test('binary and ASCII STL use geometric facets for the same legacy shading', () => {

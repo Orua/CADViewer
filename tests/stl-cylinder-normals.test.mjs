@@ -88,19 +88,16 @@ test('a coarse prism keeps its facet normal and a tapered wall keeps its slope',
   }
 });
 
-test('a short LOD patch inherits the full cylinder even with quantized vertices', () => {
+test('a short spatial patch reuses the full cylinder vertices and radial normals', () => {
   const source = cylinder();
   const patchIndices = source.indices.slice(0, 12);
-  const positions = Float32Array.from(source.positions, value => Math.round(value / 0.015) * 0.015);
-  const displayPatches = [{
-    indices: patchIndices,
-    lods: [{ positions, indices: patchIndices, maxDisplacementMm: 0.015 }],
-  }];
+  const displayPatches = [{ indices: patchIndices }];
   const mesh = buildStlDisplayMesh(source.positions, source.indices, { displayPatches });
-  const [lod] = mesh.displayPatches[0].lods;
-  for (let corner = 0; corner < lod.indices.length; corner++) {
-    const point = pointAt(positions, patchIndices[corner]);
-    assert.deepEqual(pointAt(lod.positions, lod.indices[corner]), point);
-    assert.ok(closeTo(normalAt(lod, corner), expectedRadial(point)));
+  const patch = { ...mesh, indices: mesh.displayPatches[0].indices };
+  assert.deepEqual(patch.indices, mesh.indices.slice(0, 12));
+  for (let corner = 0; corner < patch.indices.length; corner++) {
+    const point = pointAt(source.positions, patchIndices[corner]);
+    assert.deepEqual(pointAt(patch.positions, patch.indices[corner]), point);
+    assert.ok(closeTo(normalAt(patch, corner), expectedRadial(point)));
   }
 });
